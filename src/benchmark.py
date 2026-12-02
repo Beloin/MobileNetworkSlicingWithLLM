@@ -8,7 +8,7 @@ from .telemetry_env import SlicingEnv
 from .forecaster import LinearForecaster
 from .kpi_predictor import MLPRegressor, violation_prob
 from .oracle import oracle_slices
-from .baselines import ThresholdStateMachine, HPA, PredictThenThreshold
+from .baselines import ThresholdStateMachine, HPA, PredictThenThreshold, Static, GreedyHeuristic
 from .llm_compiler import build_payload, call_stub
 
 
@@ -99,6 +99,8 @@ def make_methods(cfgs, agg_nf, predictor):
     forecaster = LinearForecaster(window=5)
     ts, hpa = ThresholdStateMachine(cfgs), HPA(cfgs)
     ptt = PredictThenThreshold(cfgs, forecaster, predictor, agg_nf)
+    static = Static(cfgs)
+    greedy = GreedyHeuristic(cfgs)
 
     def llm(obs, history=None):
         history = history or [0.0]
@@ -112,4 +114,6 @@ def make_methods(cfgs, agg_nf, predictor):
         "hpa": hpa.decide,
         "predict-then-threshold": ptt.decide,
         "capacity-rule": llm,
+        "static": static.decide,
+        "greedy": greedy.decide,
     }

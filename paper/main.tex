@@ -1,0 +1,250 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{babel}
+\babelprovide[main,import=pt-BR]{brazilian}
+\usepackage[hmargin=2.5cm,vmargin=2.35cm]{geometry}
+\usepackage{amsmath,booktabs,microtype,tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[section]{placeins}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage[num]{abntex2cite}
+\hypersetup{pdflang=pt-BR,pdftitle={Dimensionamento de réplicas em fatias de rede com modelos de linguagem}}
+\title{Dimensionamento de réplicas em fatias de rede\\com modelos de linguagem\\[3pt]
+  \large Avaliação por simulação de um plano de controle em duas camadas para redes 6G}
+% Add authors and affiliations once the author list is confirmed.
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Uma fatia de rede pode receber mais tráfego entre o instante em que o controlador mede a demanda e aquele em que a decisão de alocação produz efeito. Manter réplicas de reserva pode proteger o serviço durante esse intervalo, mas consome recursos. Avaliamos um plano de controle que combina previsão de carga, um modelo de linguagem e ferramentas para consultar a capacidade e ajustar o número de réplicas. Comparamos três modelos de linguagem e quatro regras determinísticas em três sequências construídas a partir de 100 configurações simuladas de uma rede de transporte. Na sequência de carga crescente, houve violação de atraso ou perda em 47 de 300 avaliações com a regra de utilização, em 24 com o GLM-5.3 e em três com a regra de capacidade. Esses métodos usaram, respectivamente, 2,63, 3,50 e 3,73 réplicas por fatia, em média. Em um ensaio separado, fornecer uma estimativa de capacidade ao GLM-5.3 Flash reduziu o erro de dimensionamento para a carga observada, mas elevou as violações de duas para seis em 60 avaliações. Os resultados distinguem a fidelidade a um cálculo de capacidade da qualidade de serviço obtida quando a carga muda.
+
+\smallskip\noindent\textbf{Palavras-chave}\quad fatiamento de rede, escalonamento horizontal, modelos de linguagem, qualidade de serviço, redes 6G.
+\end{abstract}
+
+\section{Introdução}
+Considere dois serviços que usam a mesma infraestrutura móvel. Uma transmissão de vídeo precisa transportar muitos dados por segundo. Um comando de controle industrial pode ocupar poucos bytes, mas chegar tarde demais para ser útil. O fatiamento de rede permite tratar esses serviços como redes lógicas com requisitos distintos. Quando vale a pena, para a operadora, manter capacidade ociosa para absorver o próximo aumento de demanda?
+
+Estudamos essa decisão no contexto da orquestração de redes de sexta geração (6G). Uma função de rede é um componente que executa uma tarefa, como encaminhar pacotes. O protótipo representa a capacidade de atendimento de cada fatia pelo número de cópias ativas dessa função, chamadas \emph{réplicas}. O controlador escolhe de uma a cinco réplicas por fatia. Se retirar uma cópia após observar uma queda temporária na carga, as demais podem acumular fila antes da próxima decisão. Se mantiver todas as cópias, o serviço terá mais folga, ao custo de reservar capacidade durante os períodos de menor demanda.
+
+A pergunta central é se um modelo de linguagem, ao receber indicadores de serviço, uma previsão de carga e acesso a ferramentas de dimensionamento, consegue reduzir as violações, e quantas réplicas usa para isso. O artigo contribui com um protótipo que permite inspecionar cada ação proposta e com uma comparação sob as mesmas sequências de carga. A avaliação cobre uma função por fatia em uma rede de transporte simulada. A aplicação a 6G motiva a arquitetura. A reprodução permite estudar o comportamento do controlador em condições conhecidas.
+
+\section{Fundamentos e trabalhos relacionados}
+\paragraph{Fatias e requisitos de serviço.}
+Uma fatia é uma rede lógica configurada para atender determinado conjunto de serviços sobre infraestrutura física compartilhada. O experimento distingue três perfis associados aos cenários da recomendação IMT-2020 da União Internacional de Telecomunicações~\cite{imt2020}. A banda larga móvel aprimorada (\emph{enhanced mobile broadband}, eMBB) atende aplicações de alta vazão, como vídeo. A comunicação ultraconfiável e de baixa latência (URLLC) prioriza a entrega dentro de prazos curtos, como no controle industrial. A comunicação massiva entre máquinas (mMTC) atende grandes populações de dispositivos, como sensores que enviam leituras esporádicas. Uma mesma carga total pode esconder situações muito diferentes nessas três fatias.
+
+\paragraph{O que o controlador mede e altera.}
+A \emph{carga oferecida} é a taxa de dados que chega para atendimento, em megabits por segundo (Mbps). A \emph{capacidade} é a taxa que as réplicas conseguem atender no modelo. A razão entre ambas é a \emph{utilização}. Quando a utilização sobe, os pacotes podem esperar mais, mesmo antes de ocorrer perda. Atraso e fração de pacotes perdidos são dois indicadores-chave de desempenho (KPIs). Um acordo de nível de serviço (SLA) pode fixar limites para esses indicadores. Aqui, cada fatia recebe dois limites experimentais. Uma \emph{violação} ocorre se pelo menos um deles for excedido após a decisão.
+
+O \emph{plano de controle} lê esses indicadores e decide quantas instâncias devem operar. O \emph{plano de dados} executa o trabalho de transportar ou processar os pacotes. Acrescentar ou retirar instâncias é uma forma de \emph{escalonamento horizontal}. No Kubernetes, plataforma que gerencia aplicações em contêineres, o \emph{Horizontal Pod Autoscaler} (HPA) pode ajustar o número de cópias de uma aplicação com base em métricas~\cite{kubernetes}. No estudo, uma regra inspirada nesse princípio altera um contador no simulador. Cada réplica adiciona capacidade de forma imediata.
+
+\paragraph{Da alocação de recursos à decisão por ferramentas.}
+Rodrigues et al.~\cite{rodrigues} discutem o custo de reservar recursos suficientes para atender prazos em fatias URLLC. Gomes et al.~\cite{gomes} analisam a alocação de redes virtuais, que inclui decidir em quais nós físicos instalar funções. Fixamos a localização das funções para estudar apenas quantas cópias manter. Pennanen et al.~\cite{pennanen} situam a inteligência distribuída entre as tecnologias candidatas para redes 6G. Bandara et al.~\cite{bandara} avaliam em uma rede de testes um plano de controle que recebe intenções e usa agentes para orquestrar fatias. Neste artigo, a entrada é uma observação numérica de tráfego, a ação é uma contagem de réplicas e o resultado é mensurável para cada fatia.
+
+\section{Desenho experimental}
+Para responder às seis questões de pesquisa (QP1 a QP6), comparamos os controladores em ciclo fechado e realizamos ensaios complementares sobre as ferramentas e o tempo de decisão. Em ciclo fechado, a alocação escolhida altera os indicadores que o controlador recebe em seguida. A Figura~\ref{fig:arquitetura} mostra o percurso de uma decisão. A primeira camada resume as medições e estima a tendência de carga. Na segunda, um modelo de linguagem de grande porte (LLM, de \emph{large language model}) recebe uma instrução, os valores observados e uma lista de operações disponíveis. Esse tipo de modelo aprende padrões em sequências de texto durante o treinamento. Aqui usamos modelos já treinados para gerar chamadas de função com os argumentos de uma decisão de escala. A ferramenta é uma função de software com nome, argumentos e resultado definidos. Com isso, o programa pode verificar o valor solicitado e registrar se aceitou a proposta.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  bloco/.style={draw, rounded corners=2pt, align=center, minimum height=10mm,
+                text width=3.15cm, font=\small, inner sep=3pt},
+  fluxo/.style={-{Stealth[length=2mm]},semithick},
+  nota/.style={font=\footnotesize,fill=white,inner sep=2pt}]
+  \node[bloco] (estado) {Observação por fatia\\carga, réplicas e KPIs};
+  \node[bloco,right=8mm of estado] (previsao) {Camada 1\\previsão e risco};
+  \node[bloco,right=8mm of previsao] (llm) {Camada 2\\modelo de linguagem};
+  \node[bloco,below=11mm of llm] (ferr) {Consulta de capacidade e validação da ação};
+  \node[bloco,below=11mm of estado] (sim) {Ambiente simulado\\atraso e perda};
+  \draw[fluxo] (estado) -- (previsao);
+  \draw[fluxo] (previsao) -- (llm);
+  \draw[fluxo] (llm.south) -- (ferr.north);
+  \draw[fluxo] (ferr.east) -- ++(0.32,0) |- (llm.east);
+  \draw[fluxo] (ferr) -- node[nota,above]{réplicas aceitas} (sim);
+  \draw[fluxo] (sim) -- (estado);
+\end{tikzpicture}
+\caption{Ciclo de controle com um LLM. O modelo recebe os indicadores por fatia junto com a previsão agregada. O ambiente devolve o efeito da ação na observação seguinte. As regras determinísticas fornecem suas decisões diretamente ao mesmo ambiente.}
+\label{fig:arquitetura}
+\end{figure}
+
+\subsection{Seleção e preparação das amostras}
+Usamos o conjunto de dados de Farreras et al.~\cite{farreras}, que contém configurações de redes de transporte e resultados de simulações em nível de pacote. Selecionamos o lote 7800--7899, com 100 configurações e atendimento de filas por pesos (\emph{weighted fair queuing}, WFQ). Nesse mecanismo, os pesos determinam a parcela de atendimento de cada fila quando há disputa pelo enlace. O WFQ pertence à simulação de origem. O nosso controlador opera sobre os registros produzidos por ela.
+
+Para cada configuração, associamos a linha de resultados ao arquivo que descreve os fluxos das fatias. Somamos as larguras de banda dos fluxos de cada classe e dividimos o total em bits por segundo por $10^6$. A entrada de um passo é, assim, um vetor de três cargas. Por exemplo, a configuração de menor carga contém 36,0 Mbps de eMBB, 7,0 Mbps de URLLC e 4,4 Mbps de mMTC, totalizando 47,4 Mbps. O máximo agregado é 809,6 Mbps. Também lemos o atraso médio global e a proporção de pacotes perdidos na simulação de origem. O atraso global alimenta o ajuste do preditor e a calibração. Para avaliar uma nova alocação de réplicas, o ambiente precisa recalcular atraso e perda por fatia.
+
+\subsection{Construção das sequências de carga}
+As 100 configurações descrevem situações de rede independentes. Para ensaiar a adaptação de um controlador, ordenamos essas configurações pela soma das três cargas e construímos sequências de reprodução (\emph{replay}). A Tabela~\ref{tab:cenarios} usa posições numeradas de 1 a 100. Em cada execução, todos os métodos começam com uma réplica por fatia e percorrem as mesmas posições. Só o estado interno de cada execução, como o número de réplicas retido, evolui a partir das suas próprias decisões.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Construção dos cenários a partir das posições ordenadas por carga total. Os intervalos incluem os dois extremos.}
+\label{tab:cenarios}
+\begin{tabular}{@{}l p{8.0cm} r@{}}
+\toprule
+Cenário & Posições, na ordem da reprodução & Passos \\
+\midrule
+Rampa & De 1 a 100, uma vez. & 100 \\
+Faixa estável & De 31 a 70, duas vezes na mesma ordem. & 80 \\
+Picos & De 1 a 20, de 81 a 90, de 21 a 40, de 91 a 100 e novamente de 1 a 20. & 80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A rampa aumenta a demanda total, embora uma fatia isolada possa perder carga entre dois passos. A faixa estável restringe a amplitude da demanda e inclui um retorno ao início da faixa. O cenário de picos impõe duas transições bruscas para carga alta. Um passo corresponde a uma configuração da sequência e não tem duração física definida.
+
+\subsection{Calibração da capacidade e dos limites de serviço}
+Para a fatia $s$, sejam $L_s$ a carga, $r_s$ o número de réplicas e $c_s$ a capacidade de uma réplica, em Mbps. O percentil 95 ($P_{95}$) caracteriza a parte alta de uma distribuição. Cerca de 95\% das observações ficam nesse valor ou abaixo. Calibramos $c_s$ de modo que cinco réplicas, operando a 70\% de utilização, atendam o $P_{95}$ da carga da fatia no lote completo. A Equação~\ref{eq:alvo} dá a capacidade por réplica e o número de cópias para uma carga conhecida.
+\begin{equation}
+ c_s=\max\!\left(1,\frac{P_{95}(L_s)}{5\times0{,}70}\right),
+ \qquad
+ r_s^*(L)=\min\!\left(5,\max\!\left(1,\left\lceil
+              \frac{L}{0{,}70\,c_s}\right\rceil\right)\right).
+ \label{eq:alvo}
+\end{equation}
+O arredondamento para cima garante um número inteiro de cópias. O teto de cinco limita o que o controlador pode pedir, mesmo quando o alvo de utilização exigiria mais.
+
+A capacidade disponível é $C_s=r_sc_s$ e a utilização é $\rho_s=L_s/C_s$. O atraso de base $d_0=0{,}000213$ é o menor atraso global do lote, na unidade temporal da simulação de origem. Com utilização abaixo de 1, o atraso modelado é $d_0/(1-\rho_s)$. Ao atingir ou ultrapassar a capacidade, o ambiente atribui um atraso fixo por classe. A perda vale zero para $L_s\leq C_s$ e $(L_s-C_s)/L_s$ acima da capacidade. A Tabela~\ref{tab:parametros} distingue o atraso atribuído em saturação do limite que o serviço tolera.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Parâmetros do simulador por fatia. A capacidade por réplica está arredondada para duas casas. Os limites representam escolhas experimentais.}
+\label{tab:parametros}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Fatia & $c_s$ (Mbps) & Limite de atraso & Atraso em saturação & Limite de perda \\
+\midrule
+eMBB  & 97,71  & $30d_0$ & $50d_0$ & 2,0\% \\
+URLLC & 101,05 & $4d_0$  & $10d_0$ & 0,5\% \\
+mMTC  & 28,51  & $15d_0$ & $20d_0$ & 0,5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Previsão de carga e estimativa de risco}
+A primeira camada calcula dois sinais. Para o primeiro, soma as cargas das três fatias observadas a cada passo, ajusta uma reta aos últimos cinco valores disponíveis e a prolonga por um passo. Com um único valor, repete a observação. O resultado é uma previsão da demanda total em Mbps. Uma previsão agregada pode indicar que a demanda cresce sem revelar qual fatia sofrerá o aumento.
+
+O segundo sinal estima se o atraso global se aproxima de um limite $B=8d_0$. Ajustamos um perceptron multicamadas (MLP), uma rede neural que aprende uma relação numérica a partir de exemplos. A rede recebe carga agregada e aprende a estimar o atraso médio global registrado na mesma configuração. Padronizamos entrada e saída pela média e pelo desvio padrão das 100 amostras. A rede tem uma camada oculta de 16 unidades com ativação ReLU, que conserva valores positivos e zera os negativos. O ajuste usa 3.000 iterações de gradiente sobre o erro quadrático, taxa de aprendizado de 0,01 e semente 0.
+
+Durante a execução, aplicamos o MLP à carga prevista e convertemos o atraso estimado $\hat d$ em um escore pela função sigmoide de $(\hat d-B)/B$. A sigmoide produz um valor entre 0 e 1. Quando $\hat d=B$, o escore vale 0,5. Valores maiores indicam que a previsão ultrapassou o limite agregado. O experimento usa esse valor como indicador de risco. Interpretá-lo como probabilidade de violação exigiria calibrá-lo com eventos observados.
+
+\subsection{Decisão, chamada de ferramentas e aplicação}
+A mensagem enviada à segunda camada reúne, para cada fatia, carga, réplicas atuais, máximo de réplicas, atraso, perda e seus limites. Acrescentamos a previsão agregada e o escore de risco. Usamos o \emph{Model Context Protocol} (MCP) para descrever as ferramentas por nome e esquema de argumentos~\cite{mcp}. No experimento, o programa converte esses esquemas para a interface de chamadas de função do provedor do LLM e executa localmente a função escolhida.
+
+A ferramenta \texttt{inspect\_infrastructure} recebe o estado informado na chamada e calcula a utilização, a capacidade disponível, quantas cópias ainda cabem e o alvo da Equação~\ref{eq:alvo}. O LLM pode consultar esses valores antes de chamar \texttt{scale\_replicas}, que recebe a fatia e a quantidade pretendida. O programa verifica o intervalo permitido e devolve ao modelo o resultado de cada chamada. Uma decisão admite até seis rodadas de interação e várias chamadas em uma rodada. Vale a última solicitação de escala aceita para cada fatia. Sem solicitação aceita, a fatia conserva o número anterior de réplicas.
+
+O comparativo principal utilizou GLM-5.3 Flash, GLM-5.3 e DeepSeek V4 Pro pela interface de nuvem do Ollama. Os três receberam a mesma instrução de concluir a decisão por chamadas de escala. Fixamos a temperatura em zero para reduzir a variação na geração. O estudo preliminar encontrou respostas mais lentas e maior uso de tokens com o Mistral Large 4 e o excluiu da reprodução completa. Cada um dos três modelos percorreu uma vez cada cenário.
+
+\subsection{Políticas de referência}
+Quatro regras determinísticas permitem verificar quanto do resultado pode ser obtido com o mesmo modelo de capacidade e sem consultar um LLM. Em todas elas, aumentar ou diminuir a escala significa alterar o número de cópias daquela fatia.
+\begin{description}
+  \item[Limiar de atraso.] Quando o atraso observado excede o limite da fatia, aplica $r_s^*(L_s)$. Se o atraso cai abaixo da metade do limite, retira uma réplica, respeitando o mínimo de uma. Nos demais casos, mantém $r_s$.
+  \item[Utilização (HPA simulado).] A cada passo escolhe $r_s^*(L_s)$ para a carga observada. Serve de referência para a decisão que segue exatamente a meta de 70\%.
+  \item[Previsão com limiar.] Compara o atraso agregado previsto pelo MLP ao limite $B$. Acima do limite, recalcula o alvo de cada fatia pela carga observada. Abaixo de $B/2$, retira uma réplica onde houver mais de uma. Entre os limiares, mantém as contagens.
+  \item[Regra de capacidade.] Com escore de risco acima de 0,5, amplia a contagem até o alvo quando este supera $r_s$. Retira uma réplica apenas quando o escore fica abaixo de 0,1 e há mais de uma cópia. Essa assimetria permite conservar capacidade após quedas de demanda.
+\end{description}
+
+\subsection{Ordem das operações e avaliação de cada decisão}
+No início da execução, o controlador vê a primeira configuração. O ambiente aplica a ação, calcula atraso e perda com a carga daquele passo, monta a observação com as réplicas atualizadas e então avança o índice da sequência. Assim, as duas primeiras decisões veem a primeira carga. A partir do segundo passo, a carga que pontua a ação está uma posição à frente da observação usada para decidir. Todas as políticas enfrentam essa mesma defasagem.
+
+A Figura~\ref{fig:passo} reconstrói o passo 47 da rampa para a fatia URLLC. A regra de utilização observa 94,5 Mbps e reduz a contagem de três para duas réplicas, pois $\lceil94{,}5/(0{,}70\times101{,}05)\rceil=2$. Ao avaliar essa ação, o ambiente já atende 161,0 Mbps. A utilização passa a $161{,}0/202{,}10\approx0{,}797$, e o atraso chega a $4{,}92d_0$, acima do limite de $4d_0$. A perda continua nula. Esse passo registra uma violação mesmo que a regra tenha calculado exatamente o alvo para a carga que pôde observar.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  caixa/.style={draw, rounded corners=2pt, align=left, text width=3.8cm,
+                minimum height=17mm, inner sep=4pt, font=\small},
+  seta/.style={-{Stealth[length=2mm]},semithick}]
+  \node[caixa] (a) {\textbf{Observação}\\Carga de 94,5 Mbps\\3 réplicas em uso};
+  \node[caixa,right=6mm of a] (b) {\textbf{Decisão}\\Alvo de 2 réplicas\\Capacidade de 202,1 Mbps};
+  \node[caixa,right=6mm of b] (c) {\textbf{Avaliação}\\Carga de 161,0 Mbps\\Violação por atraso};
+  \draw[seta] (a) -- (b);
+  \draw[seta] (b) -- (c);
+\end{tikzpicture}
+\caption{Uma decisão da regra de utilização na rampa. A primeira caixa usa a observação do passo 46, e a última usa a carga efetiva do passo 47.}
+\label{fig:passo}
+\end{figure}
+
+Ao fim de cada trajetória, reunimos as avaliações das três fatias. Nas métricas abaixo, $a_s$ é a contagem escolhida para a fatia no passo avaliado.
+\begin{description}
+  \item[Violações de serviço.] Contamos um evento por par fatia--passo quando o atraso ou a perda excede o respectivo limite. Mesmo que ambos excedam seus limites, contamos um único evento. O denominador é $3T$ para um cenário com $T$ passos.
+  \item[Réplicas médias.] Somamos as réplicas escolhidas e dividimos por $3T$. Essa média estima o uso relativo de recursos, atribuindo a cada cópia o mesmo peso. O estudo não mede energia nem custo monetário.
+  \item[Erro absoluto médio (MAE).] Calculamos a média de $|a_s-r_s^*(L_{\mathrm{obs}})|$. Mede o desvio em relação ao alvo da carga observada. Na Figura~\ref{fig:passo}, o erro é $|2-2|=0$.
+  \item[Déficit e excesso de réplicas.] Um avaliador retrospectivo, chamado \emph{oráculo}, examina as cinco cargas seguintes de cada fatia a partir do índice da observação, ou as que restarem no fim da sequência. Aplica a Equação~\ref{eq:alvo} ao $P_{95}$ dessa janela, obtendo $r_{\mathrm{ref}}$. Calculamos as médias de $\max(0,r_{\mathrm{ref}}-a_s)$ e $\max(0,a_s-r_{\mathrm{ref}})$ em todos os pares. No exemplo, a referência futura é três, o déficit é um e o excesso é zero. Apenas o avaliador tem acesso à janela futura.
+\end{description}
+
+\subsection{Ensaios complementares}
+Para medir o custo de uma resposta individual, selecionamos as posições 11, 41, 71 e 91 da rampa. Reiniciamos cada observação com uma réplica por fatia, usamos a carga agregada da própria posição no campo de previsão e pedimos a cada modelo uma resposta em JSON, formato de dados estruturados. Medimos o tempo decorrido por solicitação e somamos os \emph{tokens} de entrada e saída, unidades de texto processadas pelo modelo. Essas 12 solicitações são independentes da reprodução com ferramentas.
+
+Para investigar o efeito da estimativa de capacidade, usamos o GLM-5.3 Flash em duas execuções com as mesmas 20 posições da rampa (1, 6, 11, até 96). Uma execução recebe a mensagem numérica e devolve JSON. A outra pode consultar \texttt{estimate\_capacity}, que devolve o alvo de uma fatia para a carga informada, e registra sua decisão com \texttt{scale\_replicas}. Cada execução produz 60 pares fatia--passo. A ferramenta de inspeção completa fica reservada ao comparativo principal.
+
+\section{Resultados}
+\paragraph{QP1. Que ações passam pela verificação?}
+Em um teste de limite, o pedido de três réplicas para URLLC foi aceito e o pedido de 99 foi recusado. Um registro de chamadas para a configuração de menor carga mostra o que a verificação deixa a critério do controlador. A inspeção indicou uma réplica para cada classe. Na ordem eMBB, URLLC e mMTC, o DeepSeek escolheu $(1,1,1)$, o Flash escolheu $(2,1,1)$ e o GLM-5.3 escolheu $(5,5,5)$. Todas essas escolhas cabiam nos limites. O teste estabelece o comportamento nos pedidos examinados. Os registros disponíveis não permitem estimar a taxa de recusa nas trajetórias completas.
+
+\paragraph{QP2. Quanto falta ou sobra em relação à demanda futura?}
+Na rampa, o GLM-5.3 apresentou déficit e excesso médios de 0,57 réplica cada. Os dois valores podem coexistir porque ocorrem em pares fatia--passo distintos. O DeepSeek teve déficit de 0,86 e excesso de 0,19, e o Flash, 0,74 e 0,33. Mesmo com acesso à mesma ferramenta, o DeepSeek apresentou o maior déficit médio entre os três modelos.
+
+\paragraph{QP3. Quanto custa obter uma resposta?}
+Nas quatro consultas individuais por modelo, o tempo médio e o total médio de tokens foram 2,81 s e 1.244 para o Flash, 4,56 s e 1.331 para o GLM-5.3, e 7,18 s e 1.736 para o DeepSeek. Uma decisão por ferramentas pode exigir várias rodadas. O tempo para concluir essas rodadas é uma medida distinta do tempo por resposta, e o comparativo principal não apresenta sua distribuição.
+
+\paragraph{QP4. O que cada interface de atuação verifica?}
+No modo de chamadas de função, uma proposta inválida pode ser descartada individualmente. O protótipo também aceita um manifesto, documento em YAML que descreve o estado pretendido no Kubernetes. O verificador lê o tipo do recurso e a contagem de réplicas, exige o tipo \texttt{Deployment} e verifica os limites da contagem. Essa é uma verificação parcial do manifesto. A comparação entre taxas de falha das duas interfaces exigiria executá-las sobre as mesmas configurações.
+
+\paragraph{QP5. Consultar o alvo de capacidade melhora o serviço?}
+No ensaio de 20 passos, o Flash consultou \texttt{estimate\_capacity} 72 vezes, pois um passo pode incluir consultas para várias fatias. A Tabela~\ref{tab:estimativa} mostra que as decisões com consulta se aproximaram do alvo para a carga observada. A média de réplicas diminuiu, o déficit perante a janela futura aumentou e houve quatro violações adicionais. O ensaio altera tanto a informação disponível quanto a forma de devolver a ação, o que impede atribuir toda a diferença à consulta.
+
+\begin{table}[htbp]
+\centering\small
+\caption{GLM-5.3 Flash em 60 avaliações por modalidade. MAE, déficit e excesso são expressos em réplicas por fatia e por passo.}
+\label{tab:estimativa}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Modalidade & Violações & Réplicas médias & MAE & Déficit & Excesso \\
+\midrule
+Resposta em JSON & 2 (3,33\%) & 3,53 & 1,22 & 0,50 & 0,48 \\
+Estimativa e escala & 6 (10,00\%) & 2,57 & 0,22 & 1,12 & 0,13 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{QP6. Como os modelos se comparam às regras?}
+Na Tabela~\ref{tab:benchmark}, cada par de colunas informa a taxa de violação e as réplicas médias da mesma execução. Na rampa, a regra de utilização violou limites em 47 dos 300 pares fatia--passo. O GLM-5.3 reduziu essa contagem para 24 usando, em média, mais 0,87 réplica por fatia. A regra de capacidade registrou três violações, com mais 0,23 réplica em relação ao GLM-5.3. Na faixa estável, o DeepSeek usou 2,72 réplicas frente às 2,63 da regra de utilização, e ambos tiveram 40 violações em 240 avaliações. Nos picos, o GLM-5.3 teve a menor taxa entre os modelos de linguagem (5,42\%), e a regra de capacidade chegou a 1,67\% com o maior uso de réplicas.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Violações (V, em percentual dos pares fatia--passo) e réplicas médias (R) em uma execução por controlador e cenário. São 300 avaliações na rampa e 240 em cada um dos demais cenários.}
+\label{tab:benchmark}
+\begin{tabular}{@{}l rr rr rr@{}}
+\toprule
+& \multicolumn{2}{c}{Rampa} & \multicolumn{2}{c}{Faixa estável} & \multicolumn{2}{c}{Picos} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Controlador & V (\%) & R & V (\%) & R & V (\%) & R \\
+\midrule
+Limiar de atraso      & 24,67 & 2,50 & 27,50 & 2,58 & 20,00 & 2,15 \\
+Utilização (HPA)      & 15,67 & 2,63 & 16,67 & 2,63 & 14,58 & 2,24 \\
+Previsão com limiar   & 15,67 & 2,63 & 16,67 & 2,63 & 15,00 & 2,23 \\
+Regra de capacidade   &  1,00 & 3,73 &  0,83 & 4,28 &  1,67 & 4,06 \\
+GLM-5.3 Flash         & 10,00 & 3,09 & 11,25 & 3,15 &  8,33 & 2,68 \\
+GLM-5.3               &  8,00 & 3,50 &  9,17 & 3,47 &  5,42 & 3,34 \\
+DeepSeek V4 Pro       & 13,33 & 2,83 & 16,67 & 2,72 & 12,08 & 2,62 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussão e ameaças à validade}
+A defasagem entre observar e avaliar ajuda a interpretar a diferença entre seguir o alvo e manter o serviço. Uma ação pode ser permitida pelo verificador, coincidir com o cálculo de capacidade e ainda deixar uma fatia fora do limite no passo seguinte. A regra de capacidade tende a preservar réplicas porque exige um escore muito baixo para liberar uma cópia. Nos três cenários, ela reuniu o maior uso médio de réplicas e a menor taxa de violação. Para isolar uma vantagem de decisão do LLM, seria necessário comparar controladores com o mesmo orçamento de réplicas.
+
+A independência entre as configurações originais impede inferir uma escala de tempo real a partir das sequências. O lote também serviu para treinar o preditor e calibrar as capacidades. Assim, a avaliação descreve o comportamento do sistema nesse lote. A generalização para outros tráfegos exigiria separar dados de ajuste e teste por configurações ou topologias. O oráculo conhece a carga futura e usa a mesma equação das ferramentas. Sua referência expressa a demanda sob as hipóteses do simulador.
+
+Uma réplica entra em operação imediatamente, as fatias não disputam um estoque comum de réplicas e a perda provém de uma fórmula. Essas escolhas deixam fora do experimento o tempo de inicialização, a contenção física e o comportamento de filas reais após a ação. O atraso em saturação é fixo e pode inclusive ficar abaixo do valor calculado imediatamente antes da saturação. Por fim, uma única trajetória por modelo e cenário impede estimar a variação entre execuções. As diferenças relatadas são descritivas.
+
+\section{Conclusão}
+A combinação de previsão, inspeção de capacidade e verificação produziu decisões de escala que podem ser examinadas por fatia. Na rampa, o GLM-5.3 evitou 23 violações em relação à regra de utilização, ao custo de manter mais réplicas. A regra de capacidade manteve mais réplicas e registrou a menor taxa de violação nos três cenários. Já no ensaio com o Flash, seguir mais de perto o alvo observado coincidiu com menor reserva e mais violações. Para avaliar se um controlador antecipa demanda com eficiência, a comparação precisa considerar conjuntamente o serviço entregue, os recursos empregados e o instante em que a decisão produz efeito.
+
+\small
+\bibliography{references}
+\end{document}

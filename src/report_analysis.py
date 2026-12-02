@@ -190,6 +190,8 @@ def build_pdf():
     # 4. Methods
     S.append(Paragraph("4. Methods", h2))
     for m in [
+        "<b>static</b> — no-op: hold the initial replica count (never scale); the null floor.",
+        "<b>greedy</b> — scale one replica toward required_replicas each step (±1, never jumps).",
         "<b>threshold</b> — reactive: scale only after a violation.",
         "<b>hpa</b> — ideal controller, always required_replicas(load).",
         "<b>predict-then-threshold</b> — MLP delay prediction then threshold (degenerates to HPA).",

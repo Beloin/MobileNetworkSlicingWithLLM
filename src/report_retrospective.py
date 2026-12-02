@@ -98,8 +98,8 @@ def build_pdf():
         "<b>Forecaster</b>: linear regression over the last 5 aggregate-load points (or persistence).",
         "<b>KPI predictor</b>: numpy MLP (16 hidden, ReLU, MSE) on aggregate load → delay; "
         "p_violation = sigmoid((pred_delay − budget)/budget).",
-        "<b>Baselines</b>: threshold (reactive), hpa (ideal), predict-then-threshold (degenerates to hpa), "
-        "capacity-rule (deterministic rule).",
+        "<b>Baselines</b>: static (no-op), greedy (±1), threshold (reactive), hpa (ideal), "
+        "predict-then-threshold (degenerates to hpa), capacity-rule (deterministic rule).",
         "<b>MCP server</b>: six typed tools — estimate_capacity, scale_replicas, set_resources, "
         "add_nf_instance, apply_k8s_manifest, inspect_infrastructure.",
         "<b>LLM compiler</b>: OpenAI-compatible tool-calling against Ollama localhost; "
@@ -146,8 +146,9 @@ def build_pdf():
         "replicas and budgets per slice, so the LLM defers to the model.",
         "<b>Verification gate + offline hindsight oracle</b>: gate = runtime safety; oracle = offline "
         "scoring against future load. Kept separate so the oracle never leaks into the system.",
-        "<b>Baselines ordered from dumb to ideal</b>: threshold → hpa → predict-then-threshold → "
-        "capacity-rule, so the LLM is judged against a ladder, not a single strawman.",
+        "<b>Baselines ordered from dumb to ideal</b>: static → greedy → threshold → hpa → "
+        "predict-then-threshold → capacity-rule, so the LLM is judged against a ladder, not a "
+        "single strawman.",
         "<b>Ollama cloud models over localhost</b>: no token, OpenAI-compatible; 3 models kept, "
         "mistral dropped.",
         "<b>numpy + stdlib core</b> (no sklearn/pandas/gym in src/); pandas/jupyter/matplotlib/reportlab "

@@ -32,6 +32,8 @@ Ramp, 100 states (steady and spike in `analysis_results.pdf`):
 
 ```
 method                  viol%  repl  under  over   mae
+static                   59.0  1.00   2.50  0.00  1.63
+greedy                   16.0  2.56   0.99  0.05  0.22
 threshold                24.7  2.50   1.11  0.11  0.49
 hpa                      15.7  2.63   0.95  0.08  0.00
 predict-then-threshold   15.7  2.63   0.95  0.08  0.00
@@ -44,6 +46,8 @@ llm-deepseek             13.3  2.83   0.86  0.19  0.21
 `llm-*` = Ollama cloud LLM acting through MCP tools
 (inspect_infrastructure + scale_replicas), same closed loop, 3 models.
 
+- `static` is the null floor (no scaling): 59% violation at 1 replica.
+- `greedy` (±1 toward required) lands near hpa but slightly behind it.
 - capacity-rule shares the oracle's capacity model, so it is a near-optimal
   upper-bound reference, not a competitor to beat.
 - The tool-calling LLM beats threshold/hpa on violation but trails capacity-rule;

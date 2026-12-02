@@ -30,6 +30,39 @@ class HPA:
                 for s in SLICES}
 
 
+class Static:
+    """No-op baseline: hold the initial replica count (never scale)."""
+
+    def __init__(self, cfgs):
+        self.cfgs = cfgs
+
+    def decide(self, obs, history=None):
+        return {s: obs["slices"][s]["replicas"] for s in SLICES}
+
+
+class GreedyHeuristic:
+    """Greedy +-1 chase of required_replicas: scale one replica toward the
+    current load's requirement each step (never jumps)."""
+
+    def __init__(self, cfgs):
+        self.cfgs = cfgs
+
+    def decide(self, obs, history=None):
+        act = {}
+        for s in SLICES:
+            cfg = self.cfgs[s]
+            o = obs["slices"][s]
+            req = required_replicas(o["load"], cfg)
+            cur = o["replicas"]
+            if req > cur:
+                act[s] = min(cfg.max_replicas, cur + 1)
+            elif req < cur:
+                act[s] = max(cfg.min_replicas, cur - 1)
+            else:
+                act[s] = cur
+        return act
+
+
 class PredictThenThreshold:
     """Aggregate ML baseline: predict aggregate next load + global violation,
     then scale every slice to required (or hold)."""

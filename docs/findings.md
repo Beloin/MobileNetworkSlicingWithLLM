@@ -53,6 +53,8 @@ Pure-numpy MLP regressor (16 hidden, ReLU, MSE, 3000 epochs) trained on
 `aggregate load -> delay`. `p_violation = sigmoid((pred_delay - budget)/budget)`.
 
 ### Baselines — `src/baselines.py`
+- **static**: no-op — hold the initial replica count (never scale); the null floor.
+- **greedy**: scale one replica toward `required_replicas` each step (±1, never jumps).
 - **threshold**: reactive — scale to required only after a violation; scale down
   below 50% budget.
 - **hpa**: ideal controller — always `required_replicas(load)`.
@@ -98,6 +100,8 @@ runs. No error bars — variance not measured.
 ```
 # ramp (100 states)
 method                  viol%  repl  under  over   mae
+static                   59.0  1.00   2.50  0.00  1.63
+greedy                   16.0  2.56   0.99  0.05  0.22
 threshold                24.7  2.50   1.11  0.11  0.49
 hpa                      15.7  2.63   0.95  0.08  0.00
 predict-then-threshold   15.7  2.63   0.95  0.08  0.00
@@ -107,20 +111,21 @@ llm-glm5.3                8.0  3.50   0.57  0.57  0.87
 llm-deepseek             13.3  2.83   0.86  0.19  0.21
 
 # steady (80 states)
-threshold 27.5 / hpa 16.7 / predict 16.7 / capacity-rule 0.8
+static 69.2 / greedy 16.7 / threshold 27.5 / hpa 16.7 / predict 16.7 / capacity-rule 0.8
 llm-flash 11.2 / llm-glm5.3 9.2 / llm-deepseek 16.7
 
 # spike (80 states)
-threshold 20.0 / hpa 14.6 / predict 15.0 / capacity-rule 1.7
+static 40.8 / greedy 15.8 / threshold 20.0 / hpa 14.6 / predict 15.0 / capacity-rule 1.7
 llm-flash 8.3 / llm-glm5.3 5.4 / llm-deepseek 12.1
 ```
 
 capacity-rule still the best on violation (~1%) — it is a deterministic
 over-provisioner (over > under everywhere) that buys headroom via hysteresis, not
 by seeing the future (it gets the same payload as the LLM: current load +
-forecast + p_violation). The tool-calling LLM beats threshold/hpa but trails
-capacity-rule; per-model bias varies (deepseek under-provisions, flash/glm5.3
-over-provision).
+forecast + p_violation). static is the null floor (40–69% violation at 1 replica,
+never scales). greedy (±1) lands near hpa but slightly behind it. The tool-calling
+LLM beats threshold/hpa on violation but trails capacity-rule; per-model bias
+varies (deepseek under-provisions, flash/glm5.3 over-provision).
 
 ### Inspect-tool A/B — `results/inspect_scenarios.json`
 ```
