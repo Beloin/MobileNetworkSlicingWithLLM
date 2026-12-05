@@ -1,8 +1,8 @@
 """MCP server exposing typed tools for the K8s actuation layer.
 
 Minimal JSON-RPC 2.0 over stdio (newline-delimited), no external deps.
-Tools (PLAN.md 6.5): estimate_capacity, scale_replicas, set_resources,
-add_nf_instance, apply_k8s_manifest. Each validates inputs and enforces
+Tools (PLAN.md 6.5): estimate_capacity, scale_replicas, add_nf_instance,
+apply_k8s_manifest, inspect_infrastructure. Each validates inputs and enforces
 deterministic limits. Run as `python -m src.mcp_server` to serve over stdio.
 """
 import json
@@ -26,12 +26,6 @@ def tool_schemas():
                          "properties": {"slice_type": {"type": "string"},
                                         "replicas": {"type": "integer"}},
                          "required": ["slice_type", "replicas"]}},
-        {"name": "set_resources",
-         "description": "Return a resource manifest patch (CPU/mem) for a slice NF.",
-         "inputSchema": {"type": "object",
-                         "properties": {"slice_type": {"type": "string"},
-                                        "cpu": {"type": "string"}, "mem": {"type": "string"}},
-                         "required": ["slice_type", "cpu", "mem"]}},
         {"name": "add_nf_instance",
          "description": "Register a new NF instance for a slice (validated).",
          "inputSchema": {"type": "object",
@@ -73,13 +67,6 @@ def scale_replicas(slice_type, replicas, cfgs):
     if not ok:
         return {"ok": False, "reason": reason}
     return {"ok": True, "slice_type": slice_type, "replicas": int(round(replicas))}
-
-
-def set_resources(slice_type, cpu, mem, cfgs):
-    return {"ok": True, "patch": {
-        "apiVersion": "apps/v1", "kind": "Deployment",
-        "metadata": {"name": f"nf-{slice_type.lower()}"},
-        "spec": {"resources": {"limits": {"cpu": cpu, "memory": mem}}}}}
 
 
 def add_nf_instance(slice_type, region, cfgs):
@@ -131,8 +118,6 @@ def call_tool(name, args, cfgs):
         return estimate_capacity(args["slice_type"], args["load_mbps"], cfgs)
     if name == "scale_replicas":
         return scale_replicas(args["slice_type"], args["replicas"], cfgs)
-    if name == "set_resources":
-        return set_resources(args["slice_type"], args["cpu"], args["mem"], cfgs)
     if name == "add_nf_instance":
         return add_nf_instance(args["slice_type"], args["region"], cfgs)
     if name == "apply_k8s_manifest":
